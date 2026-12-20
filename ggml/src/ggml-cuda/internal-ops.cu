@@ -7,7 +7,7 @@
 #include <chrono>
 #include <thread>
 
-#if defined(__x86_64__) || defined(_M_X64)
+#if (defined(__x86_64__) || defined(_M_X64)) && !defined(__CUDACC__)
 #include <immintrin.h>
 #elif defined(_M_ARM64)
 #include <intrin.h>
@@ -769,7 +769,11 @@ static void host_call_serve(ggml_cuda_internal_async & as) {
 
 // one step of a wait without a system call
 static inline void host_call_relax() {
-#if defined(__x86_64__) || defined(_M_X64)
+#if defined(__CUDACC__) && (defined(__x86_64__) || defined(_M_X64))
+    // nvcc's front-end cannot parse <immintrin.h> on GCC 13 toolchains (AMX tile
+    // intrinsics), so use the instruction directly; this is host-only code.
+    __asm__ __volatile__("pause" ::: "memory");
+#elif defined(__x86_64__) || defined(_M_X64)
     _mm_pause();
 #elif defined(__aarch64__) && (defined(__clang__) || defined(__GNUC__))
     __asm__ __volatile__("yield" ::: "memory");
